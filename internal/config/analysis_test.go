@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -22,10 +23,26 @@ func TestAnalysisConfig(t *testing.T) {
 	if c, err = Load(); err != nil || c.AnthropicAPIKey.Reveal() != key || c.AnalysisModel != "claude-opus-5" || c.AnalysisDailyLimit != 0 {
 		t.Fatalf("configured: %+v %v", c, err)
 	}
-	encoded, _ := json.Marshal(c)
-	for _, printed := range []string{fmt.Sprint(c), fmt.Sprintf("%+v", c), fmt.Sprintf("%#v", c), fmt.Sprint(c.AnthropicAPIKey), string(encoded)} {
+	encoded, err := json.Marshal(c.AnthropicAPIKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, printed := range []string{fmt.Sprint(c), fmt.Sprintf("%v", c), fmt.Sprintf("%+v", c), fmt.Sprintf("%#v", c), fmt.Sprint(c.AnthropicAPIKey), string(encoded)} {
 		if strings.Contains(printed, key) {
 			t.Fatalf("key printed: %s", printed)
+		}
+	}
+	// Every Config field holding the key must be a Secret, so no plain field
+	// (string or otherwise) can leak it through JSON or any other encoding.
+	v := reflect.ValueOf(c)
+	secretType := reflect.TypeFor[Secret]()
+	for i := range v.NumField() {
+		field := v.Type().Field(i)
+		if field.Type == secretType {
+			continue
+		}
+		if strings.Contains(fmt.Sprintf("%v", v.Field(i).Interface()), key) {
+			t.Fatalf("Config.%s holds the key but is not a Secret", field.Name)
 		}
 	}
 	for name, value := range map[string]string{"LEETGRINDER_ANALYSIS_DAILY_LIMIT": "-1", "LEETGRINDER_ANALYSIS_MODEL": "claude sonnet"} {
