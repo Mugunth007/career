@@ -89,6 +89,13 @@ function lintGo() {
 
 function lintTs() {
   const globs = pendingGlobs('ts');
+  // ESLint and tsc both need the types astro sync writes to .astro/ (astro:content).
+  const sync = spawnSync('npx', ['astro', 'sync'], { cwd: root, encoding: 'utf8' });
+  if (sync.status !== 0) {
+    console.error(`astro sync failed (exit ${sync.status}); ESLint and tsc need the types it writes to .astro/.`);
+    console.error(`${sync.stdout ?? ''}${sync.stderr ?? ''}`);
+    process.exit(1);
+  }
   const eslintOk = run('npx', [
     'eslint',
     '.',
@@ -98,7 +105,6 @@ function lintTs() {
     ...globs.flatMap(g => ['--ignore-pattern', g]),
   ]);
 
-  spawnSync('npx', ['astro', 'sync'], { cwd: root, stdio: 'ignore' });
   console.log('$ npx tsc -p tsconfig.strictest.json --noEmit');
   const tsc = spawnSync('npx', ['tsc', '-p', 'tsconfig.strictest.json', '--noEmit', '--pretty', 'false'], {
     cwd: root,
